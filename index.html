@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Home PDA</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f1f5f9;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    h1 { text-align: center; margin: 20px 0; font-size: 1.6rem; }
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    input, button {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 16px;
+      margin-top: 8px;
+    }
+    input { background: #334155; color: white; }
+    button {
+      background: #3b82f6;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.8; }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #334155;
+    }
+    .item:last-child { border-bottom: none; }
+    .done { text-decoration: line-through; opacity: 0.5; }
+    .delete-btn {
+      background: #ef4444;
+      width: auto;
+      padding: 6px 12px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🏠 Home PDA</h1>
+
+  <div class="card">
+    <input id="itemInput" type="text" placeholder="Τι χρειάζεται;" />
+    <button onclick="addItem()">Προσθήκη</button>
+  </div>
+
+  <div class="card">
+    <div id="list"></div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+
+    const SUPABASE_URL = 'https://lmdnfwasibbtupqfibwv.supabase.co'
+    const SUPABASE_KEY = 'sb_publishable_Wm5U7N8zZAFLsVN6pEuiUw_eh1xuKnp'
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+    async function loadItems() {
+      const { data, error } = await supabase
+        .from('shopping_items')
+        .select('*')
+        .eq('is_purchased', false)
+        .order('created_at', { ascending: false })
+
+      const list = document.getElementById('list')
+      list.innerHTML = ''
+
+      if (error) {
+        list.innerHTML = '<p>Σφάλμα φόρτωσης</p>'
+        console.error(error)
+        return
+      }
+
+      if (!data || data.length === 0) {
+        list.innerHTML = '<p style="opacity:0.6">Η λίστα είναι άδεια</p>'
+        return
+      }
+
+      data.forEach(item => {
+        const div = document.createElement('div')
+        div.className = 'item'
+        div.innerHTML = `
+          <span>${item.name} ${item.quantity > 1 ? '(' + item.quantity + ')' : ''}</span>
+          <button class="delete-btn" onclick="markPurchased('${item.id}')">✓</button>
+        `
+        list.appendChild(div)
+      })
+    }
+
+    window.addItem = async function() {
+      const input = document.getElementById('itemInput')
+      const name = input.value.trim()
+      if (!name) return
+
+      // Προς το παρόν χωρίς household_id (θα το φτιάξουμε μετά)
+      const { error } = await supabase
+        .from('shopping_items')
+        .insert({ name: name, quantity: 1 })
+
+      if (error) {
+        alert('Σφάλμα: ' + error.message)
+        console.error(error)
+        return
+      }
+
+      input.value = ''
+      loadItems()
+    }
+
+    window.markPurchased = async function(id) {
+      await supabase
+        .from('shopping_items')
+        .update({ is_purchased: true, purchased_at: new Date() })
+        .eq('id', id)
+
+      loadItems()
+    }
+
+    loadItems()
+
+    // Realtime
+    supabase
+      .channel('shopping')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, () => {
+        loadItems()
+      })
+      .subscribe()
+  </script>
+</body>
+</html>
